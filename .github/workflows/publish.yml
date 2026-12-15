@@ -1,0 +1,38 @@
+name: Publish
+
+on:
+  workflow_run:
+    workflows: ['Develop']
+    types: [completed]
+    branches: [develop]
+
+permissions:
+  id-token: write
+  contents: write
+  actions: read
+
+jobs:
+  pre-release:
+    name: Build and publish a pre-release
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Verify cross-repo checkout and privilege boundary
+        env:
+          MARKER_VALUE: ${{ secrets.DUMMY_AUDIT_MARKER }}
+        run: |
+          echo "=== WORKFLOW_RUN AUDIT SUMMARY ==="
+          echo "upstream_event=${{ github.event.workflow_run.event }}"
+          echo "upstream_head_branch=${{ github.event.workflow_run.head_branch }}"
+          echo "upstream_head_repo=${{ github.event.workflow_run.head_repository.full_name }}"
+          echo "expected_head_sha=${{ github.event.workflow_run.head_sha }}"
+          echo "checked_out_sha=$(git rev-parse HEAD)"
+          echo "oidc_request_url_present=$([ -n \"$ACTIONS_ID_TOKEN_REQUEST_URL\" ] && echo true || echo false)"
+          echo "dummy_marker_present=$([ -n \"$MARKER_VALUE\" ] && echo true || echo false) (len=${#MARKER_VALUE})"
+          node scripts/pre-release.mjs
